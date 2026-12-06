@@ -24,6 +24,8 @@ struct Shade {
     // 拡散の透過（subsurface の簡易版：基材の中へ拡散して入る割合と、中での吸収）。0 なら不透明
     float sssWeight;
     vec4 sssSigma;         // 中での吸収係数（1/mm）
+    // レジストの顔料の層を選んだ（applyMask）。顔料は光をほとんど通さないので、基材の中へ入る光・中から出る光をさえぎる
+    bool maskPigment;
     // 誘電体の透過（ガラス・アクリルなど）。屈折して中へ入る
     float transWeight;
     vec4 transSigma;       // 中での吸収係数（1/mm）。transmission_depth = 0 なら 0
@@ -64,6 +66,7 @@ Shade shadeFromMaterial(Material m) {
     s.sssWeight = m.params3.x;
     vec4 sssColor = specReflect(m.subsurface.rgb, m.specSubsurface);
     s.sssSigma = -log(max(sssColor, vec4(1e-4))) / max(m.subsurface.a, 1e-3);
+    s.maskPigment = false;
     s.transWeight = m.transmission.x;
     vec4 transColor = specReflect(m.transmission2.rgb, m.specTrans);
     float depth = m.transmission2.a;

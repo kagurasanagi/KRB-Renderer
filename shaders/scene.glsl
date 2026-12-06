@@ -184,7 +184,7 @@ vec3 instanceSeed(uint instance) {
 }
 
 // 下の材質のベースの層（拡散・鏡面・誘電体の透過のローブ）を、レジストの顔料の層 p に置き換える。
-// コートは applyMask が設定し、拡散の透過（基材の中へ入る光）は下の材質のものをそのまま使う
+// コートは applyMask が設定する。顔料は光をほとんど通さないので、拡散の透過（基材の中へ入る光）も無くす
 void replaceBaseLayer(inout Shade s, Shade p) {
     s.baseColor = p.baseColor;
     s.baseRgb = p.baseRgb;
@@ -201,16 +201,23 @@ void replaceBaseLayer(inout Shade s, Shade p) {
     s.conductor = p.conductor;
     s.condEta = p.condEta;
     s.condK = p.condK;
+    s.sssWeight = 0.0;
+    s.maskPigment = true;
 }
 
+// レジストの標準的な厚さ（mm）。顔料が光を散らす割合（mask の base_weight）は、この厚さでの値として決める。
+// 文献の白レジストの厚さは 16〜30 µm（JLCPCB）、推奨 20〜50 µm
+#define MASK_STANDARD_THICKNESS 0.020
+
 // レジストを上にかぶせる（下の材質 s を、レジストのコートで覆う）。thickness > 0 なら厚みに応じた吸収と散乱。
-// 変えるのはベースの層（顔料の散乱を選んだとき）とコートだけで、拡散の透過は下の材質のまま
+// 顔料の散乱を選んだら、ベースの層を顔料にし、基材の中との光の出入りをさえぎる。選ばなかった割合がレジストの透過率
+// （白は標準の厚さで 1 割）。選ばなかったら、ベースの層と拡散の透過は下の材質のまま。コートはどちらでも上にかぶせる
 Shade applyMask(Shade s, Material mask, float thickness, inout Rng rng) {
-    // レジストの顔料自身による散乱。厚いほど起きやすい（基準の厚みで mask の base_weight になる）
+    // レジストの顔料自身による散乱。厚いほど起きやすい（標準の厚さで mask の base_weight になる）
     float scatterProb = mask.baseColor.a;
     float tRef = F.maskParams.x;
     if (thickness > 0.0 && tRef > 0.0) {
-        float k = -log(max(1.0 - mask.baseColor.a, 1e-3)) / tRef;
+        float k = -log(max(1.0 - mask.baseColor.a, 1e-3)) / MASK_STANDARD_THICKNESS;
         scatterProb = 1.0 - exp(-k * thickness);
     }
     if (rnd(rng) < scatterProb) replaceBaseLayer(s, shadeFromMaterial(mask));
@@ -356,7 +363,7 @@ Shade shadeVertex(Hit hit, vec3 wo, bool frontFace, inout vec3 ns, inout Rng rng
 
 // ---------------------------------------------------------------- 基材の中から面に当たったとき（PT の subsurface）
 
-// 中（基材の側）から見た面の材質：レジストの下の材質（レジストの顔料・コートは外側の層なので関係しない）
+// 中（基材の側）から見た面の材質：レジストの下の材質。レジストの顔料は ptTrace が Shade.maskPigment で扱い、コートは出るときの吸収にする
 uint innerMaterial(uint id) {
     Material m = materials[id];
     return uint(m.params1.y) == MAT_MASKED ? uint(m.params1.z) : id;

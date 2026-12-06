@@ -236,6 +236,7 @@ GTX 1060 での実測（kachkojir_RK3506G2、135 万三角形、PT、深さ 8）
 | `[remembered]` | ビューアで最後に使った設定（環境マップ、パネルの設定、視点）。消すと上の表の値に戻る | ビューア（`--hdr` を付けた `render` も環境マップを） |
 
 - ファイルが無いときは、ツールが書く必要ができたときに、説明つきのひな形（値は既定値と同じ）から作ります。書き換えるのはその表だけで、手で書いた値・コメント・並びは残します（`toml_edit`）。書式の誤りで読めないファイルには触らず、警告します。
+- 未実装（DNP）の部品は、既定では載せません（`[board] include_dnp = true` で載せる）。0.2.2 までに作ったファイルには `include_dnp = true` が書かれているので、外すには `false` に書き換えます。
 - 中の相対パス（`hdr`、`lens_file`、`model_search_dirs`）は、置き場所によらず基板のフォルダからです。`hdr = ""` / `lens_file = ""` は書かないのと同じです。
 - 知らない項目（打ち間違いなど）、型の誤り（数のところに文字列など）、範囲外の値（負の spp など）は、警告を出して、その項目だけ既定値にします（ほかの項目は使う）。名前で選ぶ項目（`integrator`、`[lens] model`、`finish` など）の知らない名前も同じです。
 - 色は、設定ファイル（`mask_color`、`silk_color` など）では sRGB、材質ライブラリ（`materials/*.toml`、OpenPBR）ではリニアで書きます。
@@ -252,7 +253,7 @@ GTX 1060 での実測（kachkojir_RK3506G2、135 万三角形、PT、深さ 8）
 | プリセット | 内容 |
 |---|---|
 | `green` `red` `blue` `yellow` `purple` `black` `white` `matte-black` | KiCad の stackup の色名と同じもの。stackup に色があれば自動でこれが使われる |
-| `jlcpcb-green` `jlcpcb-purple` `jlcpcb-red` `jlcpcb-yellow` `jlcpcb-blue` `jlcpcb-white` `jlcpcb-black` `jlcpcb-matte-black` `jlcpcb-matte-green` | JLCPCB の注文時に選べる色。白・黒は不透明寄り、matte は粗さを上げてある |
+| `jlcpcb-green` `jlcpcb-purple` `jlcpcb-red` `jlcpcb-yellow` `jlcpcb-blue` `jlcpcb-white` `jlcpcb-black` `jlcpcb-matte-black` `jlcpcb-matte-green` | JLCPCB の注文時に選べる色。黒は不透明、白は標準の厚さで 17% 透ける、matte は粗さを上げてある |
 | `clear` | 透明なレジスト（色も顔料の散乱も無い）。下の透明な基材と組み合わせると基板が透ける |
 
 **基材**（`--substrate <名前>`、`<名前>.krbr` の `[board] substrate`、ビューアの「表面」→「基材」。基板ごとに覚える）：既定は FR4 です。材質ライブラリの名前を書くと、基材（基板の本体と側面）をその材質にします（例 `glass_frosted` ですりガラスの基板、`ceramic_alumina` でアルミナ基板。ビューアでは透明な材質・宝石・セラミックから選べる）。レジストは基材の上に塗るので、透けて見せるにはレジストも `clear` にします。銅のベタがある基板では、透明なレジストの下に銅がそのまま見えます。内層は形状に無いので描きません。
@@ -262,6 +263,8 @@ GTX 1060 での実測（kachkojir_RK3506G2、135 万三角形、PT、深さ 8）
 プリセットはシルクの色も決めます：黄・白のレジストでは黒、それ以外では白。シルクの色は「`<名前>.krbr` の `silk_color` ＞ レジストのプリセットに合わせた色 ＞ `.kicad_pcb` の stackup のシルクの色 ＞ 白」の順で決まります。
 
 名前の大小・区切りは無視します（`JLCPCB Purple`、`jlcpcb:purple` も同じ）。メーカーの色は写真からの目分量で、実測ではありません。プリセットの後に `mask_roughness` / `mask_scatter` を書けば、その項目だけ上書きできます。
+
+レジストの光の扱い：設定の色は「銅の上で見える色」で、銅の上ではその色に見えるように、樹脂の吸収（色）と顔料の反射率を決めます。`mask_scatter` は、標準の厚さ 20 µm のレジストで顔料が光を散らす割合で、残りがレジストを通ります（実際の厚さが違えば、それに応じて変わる）。顔料に当たった光は基材へ出入りしないので、基板の裏から照らしても、レジストのかかった所は開口部（基材がむき出しの所）ほど光りません。白の値（散らす割合 0.83、20 µm で透過 17%、顔料の反射率約 83%）は、文献の白レジストの反射率約 85% と、約 40 µm で下地が透けなくなることから Kubelka–Munk で見積もったものです。ほかの色の散らす割合は目分量です。
 
 ```
 krbr render board.kicad_pcb --hdr studio.exr --mask-color jlcpcb-purple

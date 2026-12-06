@@ -10,7 +10,7 @@ pub struct MaskPreset {
     pub srgb: Vec3,
     /// コートの粗さ（光沢 0.1〜、つや消し 0.5〜）
     pub roughness: f32,
-    /// 顔料自身が光を散らす割合（0 = 透明なコート、1 = 不透明）
+    /// 顔料自身が光を散らす割合（標準の厚さ 20 µm で。0 = 透明なコート、1 = 不透明。残りがレジストを通る）
     pub scatter: f32,
     /// このレジストに合わせたシルクの色（黄・白のレジストでは黒いシルク）
     pub silk_srgb: Vec3,
@@ -29,6 +29,8 @@ const K: Vec3 = SILK_BLACK;
 pub const DEFAULT_MASK_PRESET: &str = "green";
 
 // 色は「銅の上で見えるレジストの色」（sRGB）。メーカーの色は写真からの目分量で、実測ではない
+// 白の scatter 0.83（標準の厚さ 20 µm で透過 17%）：文献の白レジストの反射率約 85%（厚みが十分なとき）と、約 40 µm で
+// 下地が透けなくなることから、Kubelka–Munk で見積もった値（20 µm で反射 77%・透過 17%・吸収 5%）。ほかの色は目分量
 const PRESETS: &[MaskPreset] = &[
     MaskPreset { name: "green", srgb: Vec3::new(0.05, 0.42, 0.16), roughness: 0.18, scatter: 0.3, silk_srgb: W, note: "KiCad / the common green" },
     MaskPreset { name: "red", srgb: Vec3::new(0.62, 0.07, 0.06), roughness: 0.18, scatter: 0.4, silk_srgb: W, note: "KiCad" },
@@ -36,7 +38,7 @@ const PRESETS: &[MaskPreset] = &[
     MaskPreset { name: "yellow", srgb: Vec3::new(0.80, 0.68, 0.10), roughness: 0.18, scatter: 0.5, silk_srgb: K, note: "KiCad" },
     MaskPreset { name: "purple", srgb: Vec3::new(0.30, 0.10, 0.42), roughness: 0.18, scatter: 0.4, silk_srgb: W, note: "KiCad" },
     MaskPreset { name: "black", srgb: Vec3::new(0.04, 0.04, 0.04), roughness: 0.18, scatter: 0.7, silk_srgb: W, note: "KiCad" },
-    MaskPreset { name: "white", srgb: Vec3::new(0.90, 0.90, 0.88), roughness: 0.22, scatter: 0.9, silk_srgb: K, note: "KiCad" },
+    MaskPreset { name: "white", srgb: Vec3::new(0.90, 0.90, 0.88), roughness: 0.22, scatter: 0.83, silk_srgb: K, note: "KiCad" },
     MaskPreset { name: "matte-black", srgb: Vec3::new(0.05, 0.05, 0.05), roughness: 0.55, scatter: 0.8, silk_srgb: W, note: "KiCad" },
     // 透明なレジスト：色が無く（銅の上で銅の色がそのまま見える sRGB 0.855 = リニア 0.7 = 銅の平均反射率）、顔料も散らさない。
     // 透明な基材（substrate）と組み合わせると、基板が透けて見える
@@ -46,7 +48,7 @@ const PRESETS: &[MaskPreset] = &[
     MaskPreset { name: "jlcpcb-red", srgb: Vec3::new(0.60, 0.08, 0.07), roughness: 0.18, scatter: 0.4, silk_srgb: W, note: "JLCPCB Red" },
     MaskPreset { name: "jlcpcb-yellow", srgb: Vec3::new(0.85, 0.70, 0.10), roughness: 0.18, scatter: 0.5, silk_srgb: K, note: "JLCPCB Yellow" },
     MaskPreset { name: "jlcpcb-blue", srgb: Vec3::new(0.05, 0.20, 0.50), roughness: 0.18, scatter: 0.4, silk_srgb: W, note: "JLCPCB Blue" },
-    MaskPreset { name: "jlcpcb-white", srgb: Vec3::new(0.92, 0.92, 0.88), roughness: 0.25, scatter: 0.9, silk_srgb: K, note: "JLCPCB White: nearly opaque" },
+    MaskPreset { name: "jlcpcb-white", srgb: Vec3::new(0.92, 0.92, 0.88), roughness: 0.25, scatter: 0.83, silk_srgb: K, note: "JLCPCB White: a slightly brighter white" },
     MaskPreset { name: "jlcpcb-black", srgb: Vec3::new(0.06, 0.06, 0.06), roughness: 0.15, scatter: 0.7, silk_srgb: W, note: "JLCPCB Black: glossy black" },
     MaskPreset { name: "jlcpcb-matte-black", srgb: Vec3::new(0.07, 0.07, 0.07), roughness: 0.55, scatter: 0.8, silk_srgb: W, note: "JLCPCB Matte Black" },
     MaskPreset { name: "jlcpcb-matte-green", srgb: Vec3::new(0.10, 0.38, 0.20), roughness: 0.50, scatter: 0.5, silk_srgb: W, note: "JLCPCB Matte Green" },

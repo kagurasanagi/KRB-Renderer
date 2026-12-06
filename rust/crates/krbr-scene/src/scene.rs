@@ -388,6 +388,7 @@ pub struct SceneOptions {
     pub placeholder_height: f64,
     /// 代替の水晶の、中を 5 mm 進んだときの透過の色（sRGB）
     pub placeholder_color: Vec3,
+    /// 未実装（DNP）の部品も載せる。既定は載せない（KiCad の製造データと同じ）
     pub include_dnp: bool,
     pub layer_art: LayerArtOptions,
     pub relief_copper_from_stackup: bool,
@@ -422,7 +423,7 @@ impl Default for SceneOptions {
             substrate: String::new(),
             placeholder_height: 0.0,
             placeholder_color: Vec3::new(0.92, 0.96, 1.0),
-            include_dnp: true,
+            include_dnp: false,
             layer_art: LayerArtOptions::default(),
             relief_copper_from_stackup: true,
             relief_params: ReliefParams::default(),
@@ -495,19 +496,38 @@ const COPPER_BASE_COLOR: Vec3 = Vec3::new(0.955, 0.638, 0.538);
 /// 銅の平均反射率：COPPER_BASE_COLOR の 3 成分の平均（約 0.71）を丸めた値。
 /// 設定のレジストの色は「銅の上で見えるレジストの色」なので、これで割ってコートの透過色にする（銅で反射して見える色が設定の色に近づく）
 const COPPER_MEAN_REFLECTANCE: f32 = 0.7;
-/// レジストの顔料自身が散らす光の色：設定の色にこの割合を掛ける。目分量の値（測定や文献の値ではない）
-const MASK_PIGMENT_ALBEDO_SCALE: f32 = 0.6;
+/// レジストの標準的な厚さ（mm）。プリセットの scatter（顔料が光を散らす割合）はこの厚さでの値。
+/// shaders/scene.glsl の MASK_STANDARD_THICKNESS と同じ値
+pub const MASK_STANDARD_THICKNESS: f32 = 0.020;
+/// 顔料の反射率の上限（文献の白レジストの、厚い塗膜の反射率は 85〜90%）
+const MASK_PIGMENT_ALBEDO_MAX: f32 = 0.95;
 
-fn make_mask_material(mask_srgb: Vec3, roughness: f32, scatter: f32) -> Material {
+/// 顔料が散らす光の反射率（リニア RGB）。銅の上（厚み on_copper）で見える色が設定の色 c になるように決める。
+/// 銅の上の反射は、コートの往復（t = min(c / 0.7, 1)）× ｛顔料に当たる割合 p × 顔料の反射率 a ＋ (1 − p) × 銅（平均 0.7）｝。
+/// これが c になる a は、t < 1 の成分（色のついたレジスト：色はコートの吸収が付ける）では 0.7（白っぽい充填材）、
+/// t = 1 の成分（白・黄など明るい成分：コートは吸収しない）では 0.7 + (c − 0.7) / p。
+/// on_copper が 0（厚みを考えない）なら、シェーダーと同じく p は scatter のまま
+pub fn mask_pigment_albedo(c: Vec3, scatter: f32, on_copper: f32) -> Vec3 {
+    let p = if on_copper > 0.0 { 1.0 - (1.0 - scatter).max(1e-3).powf(on_copper / MASK_STANDARD_THICKNESS) } else { scatter };
+    if p <= 1e-4 {
+        return Vec3::splat(COPPER_MEAN_REFLECTANCE); // 顔料を選ばない（透明なレジスト）
+    }
+    let excess = (c - Vec3::splat(COPPER_MEAN_REFLECTANCE)).max(Vec3::ZERO);
+    (Vec3::splat(COPPER_MEAN_REFLECTANCE) + excess / p).min(Vec3::splat(MASK_PIGMENT_ALBEDO_MAX))
+}
+
+fn make_mask_material(mask_srgb: Vec3, roughness: f32, scatter: f32, on_copper: f32) -> Material {
+    let c = srgb_to_linear(mask_srgb);
     Material {
         name: "solder_mask".into(),
         // コートとして使う：coat_color がレジストを通る光の色、base_* は顔料自身の散乱
         coat_weight: 1.0,
-        coat_color: (srgb_to_linear(mask_srgb) / COPPER_MEAN_REFLECTANCE).min(Vec3::ONE),
+        coat_color: (c / COPPER_MEAN_REFLECTANCE).min(Vec3::ONE),
         coat_roughness: roughness,
         coat_ior: 1.5,
-        base_color: srgb_to_linear(mask_srgb) * MASK_PIGMENT_ALBEDO_SCALE,
-        // OpenPBR の base_weight を「顔料が光を散らす確率」に流用する（この材質だけ。shaders/scene.glsl のレジストの処理と対応）
+        base_color: mask_pigment_albedo(c, scatter, on_copper),
+        // OpenPBR の base_weight を「標準の厚さ（20 µm）で顔料が光を散らす確率」に流用する（この材質だけ。
+        // shaders/scene.glsl の applyMask と対応）。残りがレジストを通る
         base_weight: scatter,
         specular_roughness: 0.5,
         bump_pattern: BumpPattern::Noise, // 塗膜のゆず肌
@@ -605,7 +625,7 @@ fn setup_board_materials(s: &mut Scene, board: &Board, o: &SceneOptions, lib: Op
     };
 
     let mask_srgb = resolved_mask_color(board, o);
-    let mask = make_mask_material(mask_srgb, o.mask_roughness, o.mask_scatter);
+    let mask = make_mask_material(mask_srgb, o.mask_roughness, o.mask_scatter, o.relief_params.mask_on_copper as f32);
     let silk = make_silk_material(resolved_silk_color(board, o));
 
     s.board_mats.fr4 = add_material(s, fr4);
@@ -659,7 +679,7 @@ pub fn update_mask_material(s: &mut Scene, board: &Board, o: &SceneOptions) {
     if mi >= s.materials.len() || si >= s.materials.len() {
         return;
     }
-    s.materials[mi] = make_mask_material(resolved_mask_color(board, o), o.mask_roughness, o.mask_scatter);
+    s.materials[mi] = make_mask_material(resolved_mask_color(board, o), o.mask_roughness, o.mask_scatter, o.relief_params.mask_on_copper as f32);
     s.materials[si] = make_silk_material(resolved_silk_color(board, o));
 }
 
@@ -1410,6 +1430,23 @@ pub fn load_material_setup(pcb: &std::path::Path) -> MaterialSetup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 顔料の反射率：銅の上で見える色が設定の色になる（色のついた成分は 0.7、白は文献の反射率 85% に近い値）
+    #[test]
+    fn mask_pigment_albedo_reproduces_the_color_on_copper() {
+        let white = srgb_to_linear(Vec3::new(0.90, 0.90, 0.88));
+        let a = mask_pigment_albedo(white, 0.83, 0.012);
+        assert!((a.x - 0.833).abs() < 0.01, "{a:?}");
+        let green = srgb_to_linear(Vec3::new(0.05, 0.42, 0.16));
+        assert_eq!(mask_pigment_albedo(green, 0.3, 0.012), Vec3::splat(COPPER_MEAN_REFLECTANCE));
+        // 銅の上の反射 t × (p a + (1 − p) 0.7) が設定の色に戻る
+        for (c, sc) in [(white, 0.83f32), (green, 0.3)] {
+            let p = 1.0 - (1.0 - sc).powf(0.012 / MASK_STANDARD_THICKNESS);
+            let t = (c / COPPER_MEAN_REFLECTANCE).min(Vec3::ONE);
+            let r = t * (p * mask_pigment_albedo(c, sc, 0.012) + Vec3::splat((1.0 - p) * COPPER_MEAN_REFLECTANCE));
+            assert!((r - c).abs().max_element() < 1e-4, "{r:?} {c:?}");
+        }
+    }
 
     #[test]
     fn pick_returns_the_nearest_instance_and_its_part() {

@@ -115,6 +115,17 @@ vec4 ptTrace(inout PtState st, uint depth0, inout Rng rng, inout vec3 albedo, in
                 st.prevPdf = 0.0;
                 continue;
             }
+            if (s.maskPigment) {
+                // レジストの顔料に当たった（applyMask で選んだ）：外へは出ず、顔料の反射率で中へ拡散してはね返る。
+                // 顔料のまわりの樹脂の色（コートの吸収）も往復で受ける
+                vec3 t, b;
+                basis(ng, t, b);
+                st.dir = toWorld(sampleCosineHemisphere(rnd2(rng)), t, b, ng);
+                st.beta *= s.baseColor * s.baseWeight * (s.coatWeight > 0.0 ? coatTransmittance(s, 1.0, 1.0) : vec4(1.0));
+                st.origin = p;
+                st.prevPdf = 0.0;
+                continue;
+            }
             // 外へ出る：レジストがあれば、その厚みを 1 回通る吸収を受ける（拡散の出射、f = 1/π）
             vec3 nOut = -ng;
             vec4 tint = s.coatWeight > 0.0 ? coatTransmittance1(s, 1.0) : vec4(1.0);

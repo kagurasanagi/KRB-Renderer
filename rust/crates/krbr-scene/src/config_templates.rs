@@ -19,13 +19,13 @@ finish = "auto"              # auto（stackup の copper_finish に従う）/ EN
 # mask_color = [0.05, 0.42, 0.16]   # 省略時は stackup の色、それも無ければ緑
 # mask_color = "jlcpcb-purple"       # またはプリセット名（色・粗さ・散乱をまとめて設定。krbr mask list で一覧）
 # mask_roughness = 0.18      # 省略時はプリセットの値（プリセットでなければ 0.18）。書くとプリセットの値より優先
-# mask_scatter = 0.3         # レジストの顔料自身が光を散らす割合。省略時はプリセットの値（プリセットでなければ 0.3）
+# mask_scatter = 0.3         # レジストの顔料自身が光を散らす割合（標準の厚さ 20 µm で。残りがレジストを通る）。省略時はプリセットの値（プリセットでなければ 0.3）
 # silk_color = [0.93, 0.93, 0.90]   # 省略時は、レジストのプリセットを選んだらそれに合わせた色（黄・白なら黒）、無ければ stackup の色、それも無ければ白
 fr4_color = [0.62, 0.58, 0.42]
 # substrate = "glass_frosted"        # 基材を材質ライブラリの材質にする（省略時は FR4。krbr material list で一覧）
 clip_silk_by_mask = true     # レジストの開口部ではシルクを印刷しない
 texture_px_per_mm = 50       # 銅・レジストの縁からの距離場の解像度（50 = 20 µm/px）
-include_dnp = true
+include_dnp = false          # true で未実装（DNP）の部品も載せる
 
 [relief]                     # 銅箔・レジスト・シルクの厚みを形状として作る（段差）
 # copper_um = 35             # 省略時は stackup の銅の厚み
